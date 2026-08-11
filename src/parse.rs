@@ -111,6 +111,7 @@ impl FromStr for Comparator {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let text = text.trim_start_matches(' ');
         let (comparator, pos, rest) = comparator(text)?;
+        let rest = rest.trim_start_matches(' ');
         if !rest.is_empty() {
             let unexpected = rest.chars().next().unwrap();
             return Err(Error::new(ErrorKind::UnexpectedCharAfter(pos, unexpected)));
@@ -350,8 +351,6 @@ fn comparator(input: &str) -> Result<(Comparator, Position, &str), Error> {
         text
     };
 
-    let text = text.trim_start_matches(' ');
-
     let comparator = Comparator {
         op,
         major,
@@ -385,6 +384,21 @@ fn version_req(input: &str, out: &mut Vec<Comparator>, depth: usize) -> Result<u
 
     let text = if let Some(text) = text.strip_prefix(',') {
         text.trim_start_matches(' ')
+    } else if text.starts_with(' ') {
+        // Whitespace also separates comparators; advisory ecosystems (OSV,
+        // GitHub) spell comparator sets space-separated: ">=1.0.0 <1.5.0".
+        let text = text.trim_start_matches(' ');
+        if text.is_empty() {
+            // Trailing whitespace is fine (unlike a trailing comma).
+            out.reserve_exact(depth + 1);
+            unsafe { out.as_mut_ptr().add(depth).write(comparator) }
+            return Ok(depth + 1);
+        }
+        match text.strip_prefix(',') {
+            // Whitespace before the comma is fine too.
+            Some(text) => text.trim_start_matches(' '),
+            None => text,
+        }
     } else {
         let unexpected = text.chars().next().unwrap();
         return Err(Error::new(ErrorKind::ExpectedCommaFound(pos, unexpected)));

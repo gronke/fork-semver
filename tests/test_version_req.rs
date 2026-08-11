@@ -167,7 +167,7 @@ pub fn test_multiple() {
 
     // https://github.com/steveklabnik/semver/issues/56
     let err = req_err("1.2.3 - 2.3.4");
-    assert_to_string(err, "expected comma after patch version number, found '-'");
+    assert_to_string(err, "unexpected character '-' while parsing major version number");
 
     let err = req_err(">1, >2, >3, >4, >5, >6, >7, >8, >9, >10, >11, >12, >13, >14, >15, >16, >17, >18, >19, >20, >21, >22, >23, >24, >25, >26, >27, >28, >29, >30, >31, >32, >33");
     assert_to_string(err, "excessive number of version comparators");
@@ -175,9 +175,32 @@ pub fn test_multiple() {
 
 #[test]
 pub fn test_whitespace_delimited_comparator_sets() {
-    // https://github.com/steveklabnik/semver/issues/55
-    let err = req_err("> 0.0.9 <= 2.5.3");
+    // Whitespace separates comparators like a comma does; advisory
+    // ecosystems (OSV, GitHub) spell sets space-separated.
+    let ref r = req("> 0.0.9 <= 2.5.3");
+    assert_match_all(r, &["1.0.0", "2.5.3"]);
+    assert_match_none(r, &["0.0.9", "2.5.4"]);
+}
+
+#[test]
+pub fn test_space_separated_comparators() {
+    // Advisory ecosystems spell comparator sets space-separated.
+    let ref r = req(">=1.0.0 <1.5.0");
+    assert_match_all(r, &["1.0.0", "1.2.3"]);
+    assert_match_none(r, &["0.9.9", "1.5.0"]);
+
+    // Mixed with commas — both separators conjoin.
+    let ref r = req(">=1.0.0, <2.0.0 <1.5.0");
+    assert_match_all(r, &["1.2.3", "1.4.9"]);
+    assert_match_none(r, &["0.9.9", "1.5.0"]);
+
+    // No whitespace means no new comparator.
+    let err = req_err(">=1.0.0<1.5.0");
     assert_to_string(err, "expected comma after patch version number, found '<'");
+
+    // A trailing comma is still an error.
+    let err = req_err(">=1.0.0,");
+    assert_to_string(err, "unexpected end of input while parsing major version number");
 }
 
 #[test]
@@ -308,13 +331,13 @@ pub fn test_wildcard() {
 pub fn test_logical_or() {
     // https://github.com/steveklabnik/semver/issues/57
     let err = req_err("=1.2.3 || =2.3.4");
-    assert_to_string(err, "expected comma after patch version number, found '|'");
+    assert_to_string(err, "unexpected character '|' while parsing major version number");
 
     let err = req_err("1.1 || =1.2.3");
-    assert_to_string(err, "expected comma after minor version number, found '|'");
+    assert_to_string(err, "unexpected character '|' while parsing major version number");
 
     let err = req_err("6.* || 8.* || >= 10.*");
-    assert_to_string(err, "expected comma after minor version number, found '|'");
+    assert_to_string(err, "unexpected character '|' while parsing major version number");
 }
 
 #[test]
